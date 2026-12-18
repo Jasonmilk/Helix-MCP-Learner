@@ -49,7 +49,7 @@ enum Commands {
         plugins_dir: PathBuf,
     },
 
-    /// 直接调用 MCP Server 的一个工具（真实 JSON-RPC；不是占位 proxy）
+    /// 诊断直连 MCP 工具（真实 JSON-RPC；绕过 Tentacle/Tuck，不是 Helix 正式执行入口）
     Call {
         /// MCP Server 启动命令
         #[arg(long)]
@@ -204,6 +204,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Commands::Call { command, args, tool, params } => {
+            eprintln!("[diagnostic] mcp-learner call is a direct MCP probe and bypasses Tentacle/Tuck; it is not the production action path.");
             let arguments: serde_json::Value = serde_json::from_str(&params)?;
             let mut client = McpClient::connect(&command, &args).await?;
             client.initialize().await?;
