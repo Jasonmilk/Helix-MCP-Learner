@@ -298,22 +298,67 @@ impl ReviewPipeline {
     /// Tentacle 扫描插件时会检查 executable 文件的 SHA-256 哈希。
     /// 因此需要计算 mcp_proxy.js 的真实哈希并填入 manifest 的 integrity.hash。
     fn ensure_mcp_proxy_exists(&self) -> Result<String, std::io::Error> {
+        // Real MCP call proxy. Uses Node built-ins only; receives the manifest's ci144
+        // object (mcp_name + mcp_server) as argv[3] from Tentacle's ProcessTool.
         let proxy_content = r#"#!/usr/bin/env node
-/**
- * MCP Proxy Executor — Helix-MCP-Learner 通用 MCP 代理执行体
- *
- * 用法：node mcp_proxy.js <tool_name> <params_json> <server_config_json>
- *
- * 这个脚本是 Tentacle 插件执行体的占位实现。
- * 实际生产环境中，应使用 Rust 实现的 tentacle-transport-mcp crate。
- */
-// 占位实现必须**失败**：旧版这里返回 ok:true 但不调用任何 MCP Server，
-// 一份假成功会骗过工具层和验收。真实调用请用 `mcp-learner call` 或实现正式 relay。
-console.error(JSON.stringify({
-    ok: false,
-    error: "mcp_proxy.js is a placeholder; it does not call MCP. Use `mcp-learner call` or a real relay."
-}));
-process.exit(1);
+const { spawn } = require("node:child_process");
+const [,, toolName, paramsJson, serverConfigJson] = process.argv;
+let child = null;
+let timer = null;
+function finish(obj, code) {
+  const s = JSON.stringify(obj);
+  if (code === 0) console.log(s); else console.error(s);
+  if (child) { try { child.kill(); } catch (e) {} }
+  process.exit(code);
+}
+try {
+  const args = JSON.parse(paramsJson || "{}");
+  const cfg = JSON.parse(serverConfigJson || "{}");
+  const srv = cfg.mcp_server;
+  if (!srv || !srv.command) {
+    finish({ok:false,error:"mcp_server config missing in manifest (ci144)"},1);
+  }
+  const name = cfg.mcp_name || (toolName || "").split(".").pop();
+  child = spawn(srv.command, srv.args || [], {stdio:["pipe","pipe","pipe"], env:process.env});
+  let buf = "";
+  let stderr = "";
+  const pending = new Map();
+  let nextId = 0;
+  function failAll(err) { for (const p of pending.values()) p.reject(err); pending.clear(); }
+  function request(method, params) {
+    return new Promise((resolve,reject) => {
+      const id = ++nextId;
+      pending.set(id, {resolve,reject});
+      child.stdin.write(JSON.stringify({jsonrpc:"2.0",id,method,params}) + "\n");
+    });
+  }
+  child.stdout.on("data", (d) => {
+    buf += d.toString();
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0,i); buf = buf.slice(i+1);
+      let msg; try { msg = JSON.parse(line); } catch (e) { continue; }
+      if (msg.id !== undefined && pending.has(msg.id)) {
+        const p = pending.get(msg.id); pending.delete(msg.id);
+        if (msg.error) p.reject(new Error("MCP error: " + JSON.stringify(msg.error).slice(0,500)));
+        else p.resolve(msg.result);
+      }
+    }
+  });
+  child.stderr.on("data", (d) => { stderr += d.toString(); });
+  child.on("error", (e) => failAll(e));
+  child.on("close", (code) => failAll(new Error("MCP server exited before response (code "+code+"): "+stderr.slice(0,500))));
+  timer = setTimeout(() => finish({ok:false,error:"timeout after 45000ms"},1), 45000);
+  (async () => {
+    await request("initialize", {protocolVersion:"2024-11-05",capabilities:{},clientInfo:{name:"helix-mcp-proxy",version:"0.1.0"}});
+    child.stdin.write(JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}) + "\n");
+    const result = await request("tools/call", {name:name,arguments:args});
+    if (result && result.isError) throw new Error("MCP tool returned isError: " + JSON.stringify(result).slice(0,1000));
+    finish({ok:true,data:result},0);
+  })().catch((e) => finish({ok:false,error:String(e && e.message || e)},1));
+} catch (e) {
+  finish({ok:false,error:String(e && e.message || e)},1);
+}
 "#;
 
         // 计算代理执行体的 SHA-256 哈希
