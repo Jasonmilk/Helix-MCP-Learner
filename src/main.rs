@@ -48,6 +48,22 @@ enum Commands {
         #[arg(long, default_value = "./plugins")]
         plugins_dir: PathBuf,
     },
+
+    /// 直接调用 MCP Server 的一个工具（真实 JSON-RPC；不是占位 proxy）
+    Call {
+        /// MCP Server 启动命令
+        #[arg(long)]
+        command: String,
+        /// MCP Server 启动参数
+        #[arg(long, num_args = 0..)]
+        args: Vec<String>,
+        /// MCP 工具原名（如 maps_geo）
+        #[arg(long)]
+        tool: String,
+        /// 工具参数 JSON（默认 {}）
+        #[arg(long, default_value = "{}")]
+        params: String,
+    },
 }
 
 #[tokio::main]
@@ -186,6 +202,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 println!("\nTotal: {} plugins", count);
             }
+        }
+        Commands::Call { command, args, tool, params } => {
+            let arguments: serde_json::Value = serde_json::from_str(&params)?;
+            let mut client = McpClient::connect(&command, &args).await?;
+            client.initialize().await?;
+            let result = client.call_tool(&tool, arguments).await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+            client.close().await?;
         }
     }
 
