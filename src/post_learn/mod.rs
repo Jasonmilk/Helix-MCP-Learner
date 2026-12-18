@@ -307,27 +307,13 @@ impl ReviewPipeline {
  * 这个脚本是 Tentacle 插件执行体的占位实现。
  * 实际生产环境中，应使用 Rust 实现的 tentacle-transport-mcp crate。
  */
-const [,, toolName, paramsJson, serverConfigJson] = process.argv;
-
-try {
-    const params = JSON.parse(paramsJson || '{}');
-    const serverConfig = JSON.parse(serverConfigJson || '{}');
-
-    // 占位实现：输出工具调用信息
-    const result = {
-        ok: true,
-        data: {
-            tool: toolName,
-            params,
-            serverConfig,
-            message: "MCP Proxy placeholder — replace with tentacle-transport-mcp in production"
-        }
-    };
-    console.log(JSON.stringify(result));
-} catch (e) {
-    console.error(JSON.stringify({ ok: false, error: e.message }));
-    process.exit(1);
-}
+// 占位实现必须**失败**：旧版这里返回 ok:true 但不调用任何 MCP Server，
+// 一份假成功会骗过工具层和验收。真实调用请用 `mcp-learner call` 或实现正式 relay。
+console.error(JSON.stringify({
+    ok: false,
+    error: "mcp_proxy.js is a placeholder; it does not call MCP. Use `mcp-learner call` or a real relay."
+}));
+process.exit(1);
 "#;
 
         // 计算代理执行体的 SHA-256 哈希
