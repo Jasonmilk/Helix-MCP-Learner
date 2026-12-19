@@ -1,5 +1,10 @@
 # Helix-MCP-Learner
 
+> **⚠️ DEPRECATED（2026-12-19）— 研究档案。** 默认路径已退役：新的 MCP 接入用官方 MCP client SDK
+> + Tentacle，执行照常经 Anaphase safety gate → Tuck。见 [DEPRECATE.md](./DEPRECATE.md) 与
+> `../helix-mind/docs/helixECO/observations/2026-12-19/mcp-ab-removal.md`；本 README 下文为历史快照。
+
+
 **MCP Server → CI-144 Tool Definition Auto-Learner — Helix mines directly, no panning.**
 
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
