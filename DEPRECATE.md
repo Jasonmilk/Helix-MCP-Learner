@@ -32,3 +32,7 @@
 
 只有当出现**一个标准 MCP SDK 做不到、且有可复现测量的具体缺口**，才开一次小实验；
 否则本仓保持档案状态。可逆：本文件与 README 横幅可撤；没有生产行为依赖。
+
+## 替代实现（2026-12-19）
+
+`helix-tentacle/scripts/mcp-sdk-bridge/` 用官方 @modelcontextprotocol/sdk@1.32.3 走 Tentacle；见 helix-tentacle rs@177b3fd。
